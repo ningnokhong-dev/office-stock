@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบสต๊อกเครื่องใช้สำนักงาน</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--ink:#1F3A93;--sun:#FFD23F;--mint:#2EC4B6;--coral:#EF476F;--paper:#F5F7FC;--line:#DDE3F0;--text:#1B2240}
+*{box-sizing:border-box}
+body{margin:0;font-family:'IBM Plex Sans Thai',Tahoma,sans-serif;background:var(--paper);color:var(--text)}
+header{background:var(--ink);color:#fff;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+header h1{margin:0;font-size:1.35rem}
+header small{color:var(--sun)}
+.tabs{display:flex;gap:6px;padding:16px 24px 0;flex-wrap:wrap}
+.tab{border:0;padding:10px 18px;border-radius:12px 12px 0 0;font:inherit;font-weight:600;cursor:pointer;background:#E4E9F5;color:var(--ink)}
+.tab.on{background:#fff;box-shadow:0 -3px 0 var(--c) inset}
+main{background:#fff;margin:0 24px 24px;padding:22px;border-radius:0 12px 12px 12px;min-height:60vh}
+.sec{display:none}.sec.on{display:block}
+button.b{border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:600;cursor:pointer;color:#fff;background:var(--ink)}
+button.in{background:var(--mint)}button.out{background:var(--coral)}button.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;max-width:900px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.9rem;font-weight:600}
+input,select{font:inherit;padding:9px;border:1px solid var(--line);border-radius:8px}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+.stat{padding:14px 20px;border-radius:12px;min-width:160px;background:var(--paper);border-left:6px solid var(--c)}
+.stat b{display:block;font-size:1.6rem}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{background:var(--paper)}
+td.n,th.n{text-align:right}
+.low{background:#FFE8EE}.tag{padding:2px 8px;border-radius:20px;font-size:.8rem;color:#fff}
+.bar{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:14px}
+#msg{position:fixed;bottom:20px;right:20px;padding:12px 18px;border-radius:10px;color:#fff;display:none}
+#gate{text-align:center;padding:60px 20px}
+@media print{header,.tabs,.bar button,#msg{display:none}main{margin:0}.sec:not(.on){display:none}}
+</style>
+</head>
+<body>
+<header><div><h1>ระบบสต๊อกเครื่องใช้สำนักงาน</h1><small>บันทึกรับ · บันทึกจ่าย · รายงานคงเหลือ</small></div><div id="who"></div></header>
+<div id="gate"><p>เข้าสู่ระบบด้วยบัญชี Google ที่มีสิทธิ์แก้ไขชีต</p><button class="b" onclick="login()">เข้าสู่ระบบด้วย Google</button></div>
+<div id="app" style="display:none">
+<nav class="tabs">
+<button class="tab on" style="--c:var(--ink)" data-s="dash">คงเหลือ</button>
+<button class="tab" style="--c:var(--mint)" data-s="rcv">บันทึกรับ</button>
+<button class="tab" style="--c:var(--coral)" data-s="iss">บันทึกจ่าย</button>
+<button class="tab" style="--c:var(--sun)" data-s="hist">ประวัติรายเดือน</button>
+<button class="tab" style="--c:#8E6CEF" data-s="sum">สรุปตาม Center/แผนก</button>
+</nav>
+<main>
+<section id="dash" class="sec on">
+<div class="stats"><div class="stat" style="--c:var(--ink)">รายการทั้งหมด<b id="sAll">0</b></div><div class="stat" style="--c:var(--coral)">ต่ำกว่าขั้นต่ำ<b id="sLow">0</b></div></div>
+<div class="bar"><button class="b ghost" onclick="xls('tDash','คงเหลือ')">Export Excel</button><button class="b ghost" onclick="print()">PDF / พิมพ์</button><button class="b ghost" onclick="load()">รีเฟรช</button></div>
+<div class="tw"><table id="tDash"></table></div>
+</section>
+<section id="rcv" class="sec"><div class="form">
+<label>วันที่<input type="date" id="rDate"></label>
+<label>Item<select id="rItem"></select></label>
+<label>Description<input id="rDesc" readonly></label>
+<label>จำนวน<input type="number" min="1" id="rQty"></label>
+<label>ผู้บันทึก<input id="rBy"></label>
+<label>หมายเหตุ<input id="rNote"></label>
+</div><p><button class="b in" onclick="save('รับ')">บันทึกรับ</button></p></section>
+<section id="iss" class="sec"><div class="form">
+<label>วันที่<input type="date" id="iDate"></label>
+<label>Item<select id="iItem"></select></label>
+<label>Description<input id="iDesc" readonly></label>
+<label>คงเหลือ<input id="iBal" readonly></label>
+<label>จำนวน<input type="number" min="1" id="iQty"></label>
+<label>Center<select id="iCenter"></select></label>
+<label>Department<select id="iDept"></select></label>
+<label>ผู้เบิก<input id="iBy"></label>
+<label>หมายเหตุ<input id="iNote"></label>
+</div><p><button class="b out" onclick="save('จ่าย')">บันทึกจ่าย</button></p></section>
+<section id="hist" class="sec">
+<div class="bar"><label>เดือน<input type="month" id="hM" onchange="rHist()"></label><button class="b ghost" onclick="xls('tHist','ประวัติ')">Export Excel</button><button class="b ghost" onclick="print()">PDF / พิมพ์</button></div>
+<div class="tw"><table id="tHist"></table></div></section>
+<section id="sum" class="sec">
+<div class="bar"><label>เดือน<input type="month" id="sM" onchange="rSum()"></label><button class="b ghost" onclick="xls('tSum','สรุปการเบิก')">Export Excel</button><button class="b ghost" onclick="print()">PDF / พิมพ์</button></div>
+<div class="tw"><table id="tSum"></table></div></section>
+</main></div>
+<div id="msg"></div>
+<script>
+// ===== ตั้งค่า =====
+const CFG={CLIENT_ID:'ใส่_CLIENT_ID_ที่นี่.apps.googleusercontent.com',
+SHEET_ID:'1m6WV8kp48Upk9awAl7KZeEN4_eRNATpF54KVs6kO0ds',STOCK:'Stock',ITEM:'Item'};
+// หัวคอลัมน์ชีต Stock ที่แอปใช้ (A-J)
+const HEAD=['Timestamp','Date','Type','Item','Description','Qty','Center','Department','By','Note'];
+let token,items=[],centers=[],depts=[],tx=[];
+const $=id=>document.getElementById(id);
+const today=new Date().toISOString().slice(0,10),month=today.slice(0,7);
+function toast(t,ok=true){const m=$('msg');m.textContent=t;m.style.background=ok?'var(--mint)':'var(--coral)';m.style.display='block';setTimeout(()=>m.style.display='none',3500)}
+function login(){google.accounts.oauth2.initTokenClient({client_id:CFG.CLIENT_ID,scope:'https://www.googleapis.com/auth/spreadsheets',
+callback:r=>{if(r.error)return toast('เข้าสู่ระบบไม่สำเร็จ',false);token=r.access_token;$('gate').style.display='none';$('app').style.display='block';load()}}).requestAccessToken()}
+async function api(range,opt={},q=''){const r=await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${CFG.SHEET_ID}/values/${encodeURIComponent(range)}${q}`,
+{...opt,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});if(!r.ok)throw new Error((await r.json()).error?.message||r.status);return r.json()}
+const uniq=a=>[...new Set(a.filter(Boolean))];
+async function load(){try{
+const iv=(await api(CFG.ITEM+'!A:Z')).values||[];const h=(iv[0]||[]).map(x=>String(x).trim().toLowerCase());
+const c=n=>h.indexOf(n),rows=iv.slice(1);
+items=rows.filter(r=>r[c('item')]).map(r=>({item:r[c('item')],desc:r[c('description')]||'',min:c('min')>=0?Number(r[c('min')])||0:null}));
+centers=uniq(rows.map(r=>r[c('center')]));depts=uniq(rows.map(r=>r[c('department')]));
+const sv=(await api(CFG.STOCK+'!A:J')).values||[];
+if(!sv.length)await api(CFG.STOCK+'!A1:J1',{method:'PUT',body:JSON.stringify({values:[HEAD]})},'?valueInputOption=RAW');
+else if(sv[0][0]!=='Timestamp')toast('แถวแรกของชีต Stock ไม่ตรงกับหัวคอลัมน์ของแอป',false);
+tx=sv.slice(1).map(r=>({date:r[1],type:r[2],item:r[3],desc:r[4],qty:Number(r[5])||0,center:r[6]||'',dept:r[7]||'',by:r[8]||'',note:r[9]||''}));
+fill();rDash();rHist();rSum()}catch(e){toast('โหลดข้อมูลไม่ได้: '+e.message,false)}}
+function opts(el,a){el.innerHTML='<option value="">-- เลือก --</option>'+a.map(v=>`<option>${v}</option>`).join('')}
+function bal(it){return tx.filter(t=>t.item===it).reduce((s,t)=>s+(t.type==='รับ'?t.qty:-t.qty),0)}
+function fill(){['rItem','iItem'].forEach(id=>opts($(id),items.map(i=>i.item)));opts($('iCenter'),centers);opts($('iDept'),depts);
+$('rDate').value=$('iDate').value=today;$('hM').value=$('sM').value=month}
+$('rItem').onchange=e=>$('rDesc').value=(items.find(i=>i.item===e.target.value)||{}).desc||'';
+$('iItem').onchange=e=>{$('iDesc').value=(items.find(i=>i.item===e.target.value)||{}).desc||'';$('iBal').value=e.target.value?bal(e.target.value):''};
+async function save(type){const p=type==='รับ'?'r':'i',it=$(p+'Item').value,q=Number($(p+'Qty').value);
+if(!it||!(q>0)||!$(p+'Date').value)return toast('กรุณาเลือก Item และใส่จำนวนกับวันที่',false);
+if(type==='จ่าย'){if(!$('iCenter').value||!$('iDept').value)return toast('กรุณาเลือก Center และ Department',false);
+if(q>bal(it))return toast('จำนวนจ่ายมากกว่ายอดคงเหลือ ('+bal(it)+')',false)}
+const row=[new Date().toLocaleString('th-TH'),$(p+'Date').value,type,it,$(p+'Desc').value,q,type==='จ่าย'?$('iCenter').value:'',type==='จ่าย'?$('iDept').value:'',$(p+'By').value,$(p+'Note').value];
+try{await api(CFG.STOCK+'!A:J',{method:'POST',body:JSON.stringify({values:[row]})},':append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS');
+toast('บันทึก'+type+'แล้ว');[p+'Qty',p+'Note'].forEach(id=>$(id).value='');load()}catch(e){toast('บันทึกไม่สำเร็จ: '+e.message,false)}}
+function tbl(id,head,rows){$(id).innerHTML='<tr>'+head.map(h=>`<th${h.n?' class="n"':''}>${h.t||h}</th>`).join('')+'</tr>'+(rows.join('')||`<tr><td colspan="${head.length}">ยังไม่มีข้อมูล</td></tr>`)}
+function rDash(){let low=0;const rows=items.map(i=>{const r=tx.filter(t=>t.item===i.item),inn=r.filter(t=>t.type==='รับ').reduce((s,t)=>s+t.qty,0),out=r.filter(t=>t.type==='จ่าย').reduce((s,t)=>s+t.qty,0),b=inn-out,isLow=i.min!==null&&b<i.min;if(isLow)low++;
+return `<tr class="${isLow?'low':''}"><td>${i.item}</td><td>${i.desc}</td><td class="n">${inn}</td><td class="n">${out}</td><td class="n"><b>${b}</b></td><td class="n">${i.min??'-'}</td><td>${i.min===null?'-':isLow?'<span class="tag" style="background:var(--coral)">ต่ำกว่าขั้นต่ำ</span>':'<span class="tag" style="background:var(--mint)">ปกติ</span>'}</td></tr>`});
+$('sAll').textContent=items.length;$('sLow').textContent=low;
+tbl('tDash',['Item','Description',{t:'รับ',n:1},{t:'จ่าย',n:1},{t:'คงเหลือ',n:1},{t:'ขั้นต่ำ',n:1},'สถานะ'],rows)}
+function rHist(){const m=$('hM').value;tbl('tHist',['วันที่','ประเภท','Item','Description',{t:'จำนวน',n:1},'Center','Department','ผู้บันทึก/ผู้เบิก','หมายเหตุ'],
+tx.filter(t=>String(t.date).startsWith(m)).map(t=>`<tr><td>${t.date}</td><td>${t.type}</td><td>${t.item}</td><td>${t.desc}</td><td class="n">${t.qty}</td><td>${t.center}</td><td>${t.dept}</td><td>${t.by}</td><td>${t.note}</td></tr>`))}
+function rSum(){const m=$('sM').value,g={};tx.filter(t=>t.type==='จ่าย'&&String(t.date).startsWith(m)).forEach(t=>{const k=[t.center,t.dept,t.item,t.desc].join('|');g[k]=(g[k]||0)+t.qty});
+tbl('tSum',['Center','Department','Item','Description',{t:'จำนวนเบิก',n:1}],Object.keys(g).sort().map(k=>{const [c,d,i,ds]=k.split('|');return `<tr><td>${c}</td><td>${d}</td><td>${i}</td><td>${ds}</td><td class="n">${g[k]}</td></tr>`}))}
+function xls(id,name){XLSX.writeFile(XLSX.utils.table_to_book($(id),{sheet:name}),name+'.xlsx')}
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab,.sec').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.s).classList.add('on')});
+</script>
+</body>
+</html>
